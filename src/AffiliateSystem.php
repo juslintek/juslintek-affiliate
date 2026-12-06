@@ -1,6 +1,6 @@
 <?php declare(strict_types=1);
 
-namespace Gratis\Affiliate;
+namespace Juslintek\Affiliate;
 
 defined('ABSPATH') || exit;
 
@@ -9,32 +9,89 @@ defined('ABSPATH') || exit;
  */
 final class AffiliateSystem {
 
-    private const COOKIE = 'gratis_ref';
+    public const CPT_AFFILIATE = 'jltek_affiliate';
+    public const CPT_REFERRAL  = 'jltek_referral';
+
+    public const META_USER_ID         = '_juslintek_affiliate_user_id';
+    public const META_REF_CODE        = '_juslintek_affiliate_ref_code';
+    public const META_COMMISSION_RATE = '_juslintek_affiliate_commission_rate';
+    public const META_TOTAL_EARNED    = '_juslintek_affiliate_total_earned';
+    public const META_STATUS          = '_juslintek_affiliate_status';
+
+    public const META_AFFILIATE_ID = '_juslintek_affiliate_id';
+    public const META_AMOUNT       = '_juslintek_affiliate_amount';
+    public const META_PRODUCT_ID   = '_juslintek_affiliate_product_id';
+
+    private const COOKIE        = 'juslintek_ref';
+    private const LEGACY_COOKIE = 'gratis_ref';
 
     /** Register CPTs, meta and tracking hooks. */
     public static function register(): void {
-        register_post_type('gratis_affiliate', [
-            'labels'      => ['name' => __('Affiliates', 'gratis-affiliate'), 'singular_name' => __('Affiliate', 'gratis-affiliate')],
-            'public'      => false,
-            'show_ui'     => true,
-            'menu_icon'   => 'dashicons-money-alt',
-            'supports'    => ['title', 'custom-fields'],
-        ]);
-        register_post_type('gratis_referral', [
-            'labels'       => ['name' => __('Referrals', 'gratis-affiliate'), 'singular_name' => __('Referral', 'gratis-affiliate')],
+        register_post_type(self::CPT_AFFILIATE, [
+            'labels'       => [
+                'name'          => __('Affiliates', 'juslintek-affiliate'),
+                'singular_name' => __('Affiliate', 'juslintek-affiliate'),
+            ],
             'public'       => false,
             'show_ui'      => true,
-            'show_in_menu' => 'edit.php?post_type=gratis_affiliate',
+            'show_in_rest' => false,
+            'menu_icon'    => 'dashicons-money-alt',
+            'supports'     => ['title', 'custom-fields'],
+        ]);
+        register_post_type(self::CPT_REFERRAL, [
+            'labels'       => [
+                'name'          => __('Referrals', 'juslintek-affiliate'),
+                'singular_name' => __('Referral', 'juslintek-affiliate'),
+            ],
+            'public'       => false,
+            'show_ui'      => true,
+            'show_in_rest' => false,
+            'show_in_menu' => 'edit.php?post_type=' . self::CPT_AFFILIATE,
         ]);
 
-        register_post_meta('gratis_affiliate', '_user_id', ['type' => 'integer', 'single' => true, 'show_in_rest' => true, 'auth_callback' => fn() => current_user_can('edit_posts')]);
-        register_post_meta('gratis_affiliate', '_ref_code', ['type' => 'string', 'single' => true, 'show_in_rest' => true, 'sanitize_callback' => 'sanitize_key', 'auth_callback' => fn() => current_user_can('edit_posts')]);
-        register_post_meta('gratis_affiliate', '_commission_rate', ['type' => 'number', 'single' => true, 'show_in_rest' => true, 'auth_callback' => fn() => current_user_can('edit_posts')]);
-        register_post_meta('gratis_affiliate', '_total_earned', ['type' => 'number', 'single' => true, 'show_in_rest' => true, 'auth_callback' => fn() => current_user_can('edit_posts')]);
-        register_post_meta('gratis_affiliate', '_status', ['type' => 'string', 'single' => true, 'show_in_rest' => true, 'sanitize_callback' => 'sanitize_key', 'auth_callback' => fn() => current_user_can('edit_posts')]);
+        $auth_callback = static function ($allowed = false, string $meta_key = '', $object_id = 0): bool {
+            unset($allowed, $meta_key);
+            $post_id = (int) $object_id;
+            return $post_id > 0 ? current_user_can('edit_post', $post_id) : current_user_can('edit_posts');
+        };
+
+        $affiliate_meta = [
+            self::META_USER_ID         => ['type' => 'integer', 'sanitize_callback' => 'absint'],
+            self::META_REF_CODE        => ['type' => 'string', 'sanitize_callback' => 'sanitize_key'],
+            self::META_COMMISSION_RATE => ['type' => 'number', 'sanitize_callback' => [Settings::class, 'sanitize_rate']],
+            self::META_TOTAL_EARNED    => ['type' => 'number', 'sanitize_callback' => [Settings::class, 'sanitize_money']],
+            self::META_STATUS          => ['type' => 'string', 'sanitize_callback' => 'sanitize_text_field'],
+        ];
+
+        foreach ($affiliate_meta as $key => $schema) {
+            register_post_meta(self::CPT_AFFILIATE, $key, [
+                'type'              => $schema['type'],
+                'single'            => true,
+                'show_in_rest'      => false,
+                'sanitize_callback' => $schema['sanitize_callback'],
+                'auth_callback'     => $auth_callback,
+            ]);
+        }
+
+        $referral_meta = [
+            self::META_AFFILIATE_ID => ['type' => 'integer', 'sanitize_callback' => 'absint'],
+            self::META_AMOUNT       => ['type' => 'number', 'sanitize_callback' => [Settings::class, 'sanitize_money']],
+            self::META_PRODUCT_ID   => ['type' => 'integer', 'sanitize_callback' => 'absint'],
+            self::META_STATUS       => ['type' => 'string', 'sanitize_callback' => 'sanitize_text_field'],
+        ];
+
+        foreach ($referral_meta as $key => $schema) {
+            register_post_meta(self::CPT_REFERRAL, $key, [
+                'type'              => $schema['type'],
+                'single'            => true,
+                'show_in_rest'      => false,
+                'sanitize_callback' => $schema['sanitize_callback'],
+                'auth_callback'     => $auth_callback,
+            ]);
+        }
 
         add_action('template_redirect', [__CLASS__, 'trackClick']);
-        add_action('gratis_commerce_order_completed', [__CLASS__, 'recordCommission'], 10, 2);
+        add_action('juslintek_commerce_order_completed', [__CLASS__, 'recordCommission'], 10, 2);
     }
 
     /** Look up an affiliate post by its referral code. */
@@ -44,10 +101,10 @@ final class AffiliateSystem {
             return null;
         }
         $found = get_posts([
-            'post_type'   => 'gratis_affiliate',
+            'post_type'   => self::CPT_AFFILIATE,
             'numberposts' => 1,
             // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- ref-code lookup is the intended query.
-            'meta_key'    => '_ref_code',
+            'meta_key'    => self::META_REF_CODE,
             // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- ref-code lookup is the intended query.
             'meta_value'  => $code,
         ]);
@@ -75,7 +132,13 @@ final class AffiliateSystem {
 
     /** Record a pending commission for the cookied affiliate on order completion. */
     public static function recordCommission(int $productId, array $session): void {
-        $ref = isset($_COOKIE[self::COOKIE]) ? sanitize_key(wp_unslash($_COOKIE[self::COOKIE])) : '';
+        if (isset($_COOKIE[self::COOKIE])) {
+            $ref = sanitize_key(wp_unslash($_COOKIE[self::COOKIE]));
+        } elseif (isset($_COOKIE[self::LEGACY_COOKIE])) {
+            $ref = sanitize_key(wp_unslash($_COOKIE[self::LEGACY_COOKIE]));
+        } else {
+            $ref = '';
+        }
         if ($ref === '') {
             return;
         }
@@ -84,24 +147,24 @@ final class AffiliateSystem {
             return;
         }
 
-        $rate   = (float) get_post_meta($aff->ID, '_commission_rate', true);
+        $rate   = (float) get_post_meta($aff->ID, self::META_COMMISSION_RATE, true);
         $rate   = $rate > 0 ? $rate : Settings::defaultRate();
         $amount = (((float) ($session['amount_total'] ?? 0)) / 100) * $rate;
 
         wp_insert_post([
-            'post_type'   => 'gratis_referral',
+            'post_type'   => self::CPT_REFERRAL,
             'post_status' => 'publish',
             'post_title'  => sprintf('Referral #%d - %s', $aff->ID, number_format($amount, 2)),
             'meta_input'  => [
-                '_affiliate_id' => $aff->ID,
-                '_amount'       => $amount,
-                '_product_id'   => $productId,
-                '_status'       => 'pending',
+                self::META_AFFILIATE_ID => $aff->ID,
+                self::META_AMOUNT       => $amount,
+                self::META_PRODUCT_ID   => $productId,
+                self::META_STATUS       => 'pending',
             ],
         ]);
 
-        $total = (float) get_post_meta($aff->ID, '_total_earned', true) + $amount;
-        update_post_meta($aff->ID, '_total_earned', $total);
+        $total = (float) get_post_meta($aff->ID, self::META_TOTAL_EARNED, true) + $amount;
+        update_post_meta($aff->ID, self::META_TOTAL_EARNED, $total);
     }
 
     /** Create an affiliate for a WordPress user; returns the post ID. */
@@ -112,15 +175,15 @@ final class AffiliateSystem {
         }
         $ref_code = substr(md5($user->user_email . wp_rand()), 0, 8);
         $id       = wp_insert_post([
-            'post_type'   => 'gratis_affiliate',
+            'post_type'   => self::CPT_AFFILIATE,
             'post_title'  => $user->display_name,
             'post_status' => 'publish',
             'meta_input'  => [
-                '_user_id'         => $user->ID,
-                '_ref_code'        => $ref_code,
-                '_commission_rate' => $rate > 0 ? $rate : Settings::defaultRate(),
-                '_total_earned'    => 0,
-                '_status'          => 'active',
+                self::META_USER_ID         => $user->ID,
+                self::META_REF_CODE        => $ref_code,
+                self::META_COMMISSION_RATE => $rate > 0 ? $rate : Settings::defaultRate(),
+                self::META_TOTAL_EARNED    => 0,
+                self::META_STATUS          => 'active',
             ],
         ]);
         return is_wp_error($id) ? 0 : (int) $id;

@@ -1,4 +1,4 @@
-=== Gratis Affiliate ===
+=== Juslintek Affiliate ===
 Contributors: juslintek
 Tags: affiliate, referral, commission, affiliate marketing, payouts
 Requires at least: 6.0
@@ -12,32 +12,23 @@ Affiliate program management with referral tracking, commissions, and payouts.
 
 == Description ==
 
-Affiliate program management with referral tracking, commissions, and payouts.
-
-Part of the Gratis suite — a collection of free, no-upsell WordPress plugins.
+Juslintek Affiliate provides affiliate program management in WordPress with referral tracking, commissions, and payouts.
 
 **Features:**
 
-* Unique referral codes with cookie-based attribution
-* Configurable cookie duration and default commission rate
-* Referral and commission tracking
-* Mark pending referrals as paid from the payout tool
-
-**Philosophy:**
-
-Everything is free. No "Pro" version, no locked features, no nag screens. Optional managed cloud services may be offered separately to cover infrastructure costs.
+* Unique referral codes with cookie-based attribution (`?ref=` / `juslintek_ref`)
+* Configurable cookie duration, payout threshold, and default commission rate
+* Referral and commission tracking on order completion (`juslintek_commerce_order_completed`)
+* Mark pending referrals as paid from **Affiliates -> Settings**
+* WP-CLI commands (`wp juslintek-affiliate`)
 
 == Installation ==
 
-1. Upload the plugin folder to `/wp-content/plugins/`.
+1. Upload the plugin folder to `/wp-content/plugins/juslintek-affiliate/`.
 2. Activate the plugin through the **Plugins** menu in WordPress.
-3. Configure it from its settings screen in the WordPress admin.
+3. Configure defaults under **Affiliates -> Settings**.
 
 == Frequently Asked Questions ==
-
-= Is this plugin really free? =
-
-Yes. Everything is free — no "Pro" version, no locked features, and no nag screens. Optional managed cloud services may be offered separately to cover infrastructure costs.
 
 = Does this plugin make external HTTP requests? =
 
@@ -45,7 +36,7 @@ No. This plugin runs entirely locally and does not phone home or send analytics.
 
 = Where do I get support? =
 
-Open an issue on the plugin's GitHub repository.
+Open an issue on the plugin's [GitHub repository](https://github.com/juslintek/juslintek-affiliate).
 
 == Changelog ==
 
